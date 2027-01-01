@@ -390,7 +390,6 @@ $serverStoreDurations = [
                                     <strong
                                         class="server-store-duration-card__price"
                                         data-duration-price="<?= $serverStoreDurationDays ?>"
-                                        data-price-factor="<?= $serverStoreDurationFactorAttribute ?>"
                                     >برای مشاهده قیمت انتخاب کنید</strong>
                                     <small
                                         data-duration-caption="<?= $serverStoreDurationDays ?>"

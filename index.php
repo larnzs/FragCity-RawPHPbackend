@@ -2,6 +2,10 @@
 require_once __DIR__ . '/settings/session.php';
 require_once __DIR__ . '/includes/routes.php';
 ob_start();
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header("Content-Security-Policy: base-uri 'self'; object-src 'none'");
+
 fragcity_start_session();
 
 if (
@@ -160,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['auth_action'])) {
         }
 
         session_destroy();
-        header('Location: index.php', true, 303);
+        header('Location: /', true, 303);
         exit;
     }
 
@@ -229,7 +233,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['auth_action'])) {
 
             if (!$emailReady || !$phoneReady || !$firstNameReady || !$lastNameReady) {
                 $_SESSION['auth_error'] = 'برای فعال‌سازی حساب سرور، نام، نام خانوادگی، ایمیل و شماره موبایل را تکمیل کنید.';
-                header('Location: index.php?page=register&complete=1', true, 303);
+                header('Location: /register/?complete=1', true, 303);
                 exit;
             }
 
@@ -239,7 +243,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['auth_action'])) {
             $sync = PaymenterAccountSyncService::sync($pdo, $user, $password);
             if (!$sync['success']) {
                 $_SESSION['auth_error'] = 'ورود انجام شد، اما همگام‌سازی حساب سرور کامل نشد. اطلاعات و رمز مشترک را دوباره تأیید کنید.';
-                header('Location: index.php?page=register&complete=1', true, 303);
+                header('Location: /register/?complete=1', true, 303);
                 exit;
             }
 
@@ -273,7 +277,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['auth_action'])) {
         // New accounts must arrive through a validated Steam OpenID callback.
         if (!$isAccountCompletion && !$isSteamRegister) {
             $_SESSION['auth_error'] = 'برای امنیت حساب، ثبت‌نام جدید باید ابتدا با Steam تأیید شود.';
-            header('Location: index.php?page=register', true, 303);
+            header('Location: /register/', true, 303);
             exit;
         }
 
@@ -295,7 +299,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['auth_action'])) {
 
         if ($isAccountCompletion && empty($_SESSION['user_logged_in'])) {
             $_SESSION['auth_error'] = 'برای تکمیل حساب ابتدا وارد شوید.';
-            header('Location: index.php?page=login', true, 303);
+            header('Location: /login/', true, 303);
             exit;
         }
 
@@ -524,14 +528,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['auth_action'])) {
 
             if (!$newUser) {
                 $_SESSION['auth_error'] = 'حساب FragCity ساخته شد، اما خواندن اطلاعات حساب ممکن نشد.';
-                header('Location: index.php?page=register&complete=1', true, 303);
+                header('Location: /register/?complete=1', true, 303);
                 exit;
             }
 
             $sync = PaymenterAccountSyncService::sync($pdo, $newUser, $password);
             if (!$sync['success']) {
                 $_SESSION['auth_error'] = 'حساب FragCity ساخته شد، اما همگام‌سازی Paymenter کامل نشد. اطلاعات را دوباره تأیید کنید.';
-                header('Location: index.php?page=register&complete=1', true, 303);
+                header('Location: /register/?complete=1', true, 303);
                 exit;
             }
 
@@ -586,9 +590,7 @@ $allowedPages = [
     'leaderboard_vps',
     'rules',
     'privacy',
-    'deadlock_servers_vps',
     'banlist',
-    'donations',
 ];
 
 $requestPath = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
@@ -652,6 +654,10 @@ if (!$isValidPageRequest) {
     http_response_code(404);
 }
 
+// Legacy links with additional query parameters bypass Apache's redirects.
+if ($page === 'buyserver') {
+    $page = 'buyserveropen';
+}
 $current_page = $page;
 
 $isLoggedIn =
@@ -689,7 +695,7 @@ if ($isLoggedIn && $pdo instanceof PDO) {
 
 if ($paymenterSyncRequired && $page !== 'register') {
     $_SESSION['auth_error'] = 'برای استفاده از حساب و خرید سرور، همگام‌سازی حساب Paymenter را تکمیل کنید.';
-    header('Location: index.php?page=register&complete=1', true, 303);
+    header('Location: /register/?complete=1', true, 303);
     exit;
 }
 
@@ -710,7 +716,7 @@ if (
         $_SERVER['REQUEST_URI'] ?? 'index.php';
 
     header(
-        'Location: index.php?page=login',
+        'Location: /login/',
         true,
         303
     );
@@ -723,7 +729,7 @@ if (
  * current page or moving the footer.
  */
 if ($page === 'login' && $isLoggedIn) {
-    header('Location: index.php', true, 303);
+    header('Location: /', true, 303);
     exit;
 }
 
@@ -798,9 +804,6 @@ $pageAssets = [
             'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',
             '/js/weaponpaints.js?v=' . asset_version(
                 __DIR__ . '/js/weaponpaints.js'
-            ),
-            '/js/weaponpaints-fix.js?v=' . asset_version(
-                __DIR__ . '/js/weaponpaints-fix.js'
             ),
         ],
     ],

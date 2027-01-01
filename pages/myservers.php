@@ -17,7 +17,7 @@ if (
     !isset($_SESSION['user_logged_in'])
     || $_SESSION['user_logged_in'] !== true
 ) {
-    header('Location: index.php?page=login', true, 303);
+    header('Location: /login/', true, 303);
     exit;
 }
 
@@ -235,7 +235,7 @@ $requestedTab = strtolower(trim((string) ($_GET['tab'] ?? 'overview')));
 $activeTab = in_array($requestedTab, $allowedTabs, true) ? $requestedTab : 'overview';
 
 $myServersTabUrl = static function (int $serviceId, string $tab): string {
-    return 'index.php?page=myservers&service_id=' . $serviceId . '&tab=' . rawurlencode($tab);
+    return '/my-servers/?service_id=' . $serviceId . '&tab=' . rawurlencode($tab);
 };
 
 $myServersRuntimeLabel = static function (string $status): string {

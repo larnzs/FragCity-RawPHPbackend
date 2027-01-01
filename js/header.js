@@ -232,7 +232,7 @@
         try {
             const parsed = new URL(url, window.location.href);
             const queryPage = parsed.searchParams.get('page');
-            if (queryPage) return queryPage;
+            if (queryPage) return queryPage === 'buyserver' ? 'buyserveropen' : queryPage;
 
             // Clean URLs have no ?page= query. Resolve their root-level
             // path so redirects and browser Back/Forward keep the right page.
@@ -273,6 +273,7 @@
     function pageAssetList(slug, type) {
         // Resolve older public route names to the canonical route bundle.
         const aliases = {
+            buyserver: 'buyserveropen',
             servers: 'servers_vps',
             skins_vps: 'skins',
             leaderboard_vps: 'leaderboard'

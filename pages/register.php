@@ -347,7 +347,7 @@ $safeSyncErrorCode = preg_match('/^[a-z0-9_]{1,64}$/D', $completionSyncError)
 
         <p class="auth-switch">
             <?php if ($isAccountCompletion): ?>
-                <a href="index.php">بازگشت به سایت</a>
+                <a href="/">بازگشت به سایت</a>
             <?php elseif ($isSteamRegister): ?>
                 <a href="/login/" data-auth-modal-open aria-haspopup="dialog" aria-controls="fcLoginModal" aria-expanded="false">ورود به حساب دیگر</a>
             <?php else: ?>

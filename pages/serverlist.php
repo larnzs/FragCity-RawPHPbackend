@@ -7,7 +7,7 @@
  * This page does not scan ports, access the Pterodactyl token, or send UDP.
  */
 if (!defined('FRAGCITY_INDEX_RENDER')) {
-    header('Location: //servers/', true, 303);
+    header('Location: /servers/', true, 303);
     exit;
 }
 

@@ -11,7 +11,7 @@ if (
     $_SESSION['login_return_url'] =
         $_SERVER['REQUEST_URI'] ?? 'index.php?page=skins';
 
-    header('Location: index.php?page=login', true, 303);
+    header('Location: /login/', true, 303);
     exit;
 }
 ?>

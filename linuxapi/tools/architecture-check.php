@@ -191,6 +191,53 @@ try {
     exit(2);
 }
 
+// Exercise the actual request patterns, including the two legacy URL forms.
+require_once $root . '/includes/routes.php';
+$redirects = [];
+preg_match_all(
+    '~RewriteCond %\{THE_REQUEST\} (\S+) \[NC\]\R\s*RewriteRule \S+ (\S+) \[R=301,L,NE,QSD\]~',
+    $htaccessMarkup,
+    $redirects,
+    PREG_SET_ORDER
+);
+$legacyRedirect = static function (string $request) use ($redirects): ?string {
+    foreach ($redirects as [, $pattern, $destination]) {
+        if (preg_match('~' . $pattern . '~i', $request)) {
+            return $destination;
+        }
+    }
+    return null;
+};
+$routesMatch = true;
+foreach (fragcity_route_slugs() as $route => $slug) {
+    $expected = fragcity_page_url($route);
+    $routesMatch = $routesMatch
+        && $legacyRedirect("GET /index.php?page=$route HTTP/1.1") === $expected
+        && $legacyRedirect("HEAD /?page=$route HTTP/2.0") === $expected
+        && $legacyRedirect("POST /index.php?page=$route HTTP/1.1") === null
+        && $legacyRedirect("GET /?page=$route&tab=network HTTP/1.1") === null;
+}
+$check('Legacy GET and HEAD routes are canonical without redirecting forms or extra parameters', $routesMatch);
+$check(
+    'Account redirects and server tabs work from nested paths',
+    !str_contains($websiteIndex, 'Location: index.php')
+        && str_contains($websiteIndex, 'Location: /register/?complete=1')
+        && str_contains($websiteIndex, 'Location: /login/')
+        && str_contains($read('pages/myservers.php'), '/my-servers/?service_id=')
+        && str_contains($serverListPage, 'Location: /servers/')
+);
+$check(
+    'Storefront keeps legacy purchase links and uses Paymenter duration quotes',
+    str_contains($websiteIndex, "\$page === 'buyserver'")
+        && str_contains($websiteIndex, "\$page = 'buyserveropen'")
+        && str_contains($headerJavascript, "buyserver: 'buyserveropen'")
+        && !str_contains($read('pages/buyserveropen.php'), 'data-price-factor=')
+);
+
+preg_match_all("~'/(js/[^']+\\.js|css/[^']+\\.css)\\?v=~", $websiteIndex, $bundles);
+$missingBundles = array_filter($bundles[1], static fn(string $path): bool => !is_file($root . '/' . $path));
+$check('Versioned site scripts and styles exist: ' . implode(', ', $missingBundles), $bundles[1] !== [] && !$missingBundles);
+
 $serverGuideCategoryIds = [];
 foreach (($serverGuideCatalog['categories'] ?? []) as $category) {
     if (!is_array($category) || !is_string($category['id'] ?? null) || $category['id'] === ''
@@ -271,7 +318,8 @@ $check(
         && str_contains($nginxApiBootstrap, 'location = /v1/vipcore')
         && str_contains($nginxApi, 'location = /v1/vipcore')
         && str_contains($vipCoreServiceTest, 'Inactive tier 4 cannot be granted')
-        && str_contains($websiteSettingsRaw, 'VIP status and entitlements are read from VIPCore')
+        && str_contains($vipCorePage, '->getStatus($steamid64)')
+        && str_contains($vipCorePage, '->getFreeTrialStatus($steamid64)')
         && !isset($websiteSettings['files']['pages.vip']['database_profile'])
 );
 
@@ -901,13 +949,14 @@ $check(
 
 $check(
     'Footer exposes canonical public routes and keeps decorative labels out of the heading outline',
-    str_contains($footerMarkup, "fragcity_page_url('servers_vps')")
+    str_contains($footerMarkup, "fragcity_page_url('servers')")
         && str_contains($footerMarkup, "fragcity_page_url('serverguide')")
-        && str_contains($footerMarkup, "fragcity_page_url('buyserveropen')")
+        && str_contains($footerMarkup, "fragcity_billing_sso_url('/')")
+        && str_contains($homePage, 'href="/buy-server/"')
         && str_contains($footerMarkup, "fragcity_page_url('vip')")
         && str_contains($footerMarkup, "fragcity_page_url('status')")
         && str_contains($footerMarkup, "fragcity_page_url('support')")
-        && str_contains($footerMarkup, '<p class="footer-heading">دسترسی سریع</p>')
+        && str_contains($footerMarkup, '<p class="footer-heading">محصولات</p>')
         && !str_contains($footerMarkup, '<h2 class="footer-heading">')
         && is_file($root . '/pages/serverlist.php')
         && is_file($root . '/pages/weaponpaints.php')
@@ -1080,7 +1129,8 @@ $check(
         && str_contains($siteHeaderMarkup, '$mobileMoreNavItems = [')
         && str_contains($siteHeaderMarkup, '<details class="mobile-nav-more"')
         && str_contains($siteHeaderMarkup, '<summary class="mobile-nav-link mobile-nav-more-toggle')
-        && str_contains($siteHeaderMarkup, "['buyserveropen', 'خرید سرور'")
+        && str_contains($siteHeaderMarkup, "['store', 'فروشگاه'")
+        && substr_count($siteHeaderMarkup, "fragcity_billing_sso_url('/')") >= 2
         && str_contains($siteHeaderMarkup, 'mobile-nav-more-menu')
         && str_contains($siteHeaderStylesheet, '.mobile-nav-more[open] .mobile-nav-more-arrow')
         && str_contains($siteHeaderMarkup, "['servers_vps', 'لیست سرورها'")
@@ -1128,12 +1178,12 @@ $check(
     'Footer trust badges use fixed square containers while preserving image aspect ratios',
     str_contains($footerStylesheet, '.enamad-badge,')
         && str_contains($footerStylesheet, '.zarinpal-box')
-        && str_contains($footerStylesheet, 'width: 58px;')
-        && str_contains($footerStylesheet, 'height: 58px;')
+        && str_contains($footerStylesheet, 'width: 50px;')
+        && str_contains($footerStylesheet, 'height: 50px;')
         && str_contains($footerStylesheet, 'width: auto !important;')
         && str_contains($footerStylesheet, 'height: auto !important;')
-        && str_contains($footerStylesheet, 'max-width: 46px !important;')
-        && str_contains($footerStylesheet, 'max-height: 46px !important;')
+        && str_contains($footerStylesheet, 'max-width: 40px !important;')
+        && str_contains($footerStylesheet, 'max-height: 40px !important;')
         && str_contains($footerStylesheet, 'object-fit: contain !important;')
 );
 
