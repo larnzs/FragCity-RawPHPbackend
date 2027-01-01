@@ -1034,7 +1034,7 @@ if (!function_exists('formatPlaytime')) {
                             autocomplete="username"
                             minlength="3"
                             maxlength="50"
-                            pattern="[A-Za-z0-9][A-Za-z0-9_-]{1,48}[A-Za-z0-9]"
+                            pattern="[A-Za-z0-9][A-Za-z0-9_\-]{1,48}[A-Za-z0-9]"
                             autocapitalize="none"
                             spellcheck="false"
                             required

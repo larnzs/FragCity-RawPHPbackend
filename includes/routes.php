@@ -49,6 +49,28 @@ if (!function_exists('fragcity_page_url')) {
     }
 }
 
+/** Use one root-relative destination for password, Steam and profile completion. */
+function safe_local_redirect(?string $target, string $fallback = 'index.php'): string
+{
+    foreach ([$target, $fallback] as $candidate) {
+        $path = trim((string) $candidate);
+        if ($path === '' || str_starts_with($path, '//') || str_contains($path, chr(92))
+            || preg_match('/[\x00-\x1F\x7F]/', $path) || preg_match('/^[a-z][a-z0-9+.-]*:/i', $path)) {
+            continue;
+        }
+        return '/' . ltrim($path, '/');
+    }
+    return '/index.php';
+}
+
+/** Consume only after sign-in and required account synchronization have completed. */
+function fragcity_take_login_destination(string $fallback = '/'): string
+{
+    $target = $_SESSION['login_return_url'] ?? null;
+    unset($_SESSION['login_return_url']);
+    return safe_local_redirect(is_string($target) ? $target : null, $fallback);
+}
+
 if (!function_exists('fragcity_billing_sso_url')) {
     /**
      * Build the Billing entry point for the one-time FragCity SSO bridge.

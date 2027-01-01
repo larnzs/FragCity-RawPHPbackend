@@ -85,37 +85,6 @@ if (!function_exists('asset_version')) {
     }
 }
 
-if (!function_exists('safe_local_redirect')) {
-    function safe_local_redirect(?string $target, string $fallback = 'index.php'): string
-    {
-        $target = trim((string) $target);
-
-        // A missing or unsafe target must never fall back to a relative URL.
-        if (
-            $target === '' ||
-            preg_match('#^https?://#i', $target) ||
-            str_starts_with($target, '//') ||
-            preg_match('/^[a-z][a-z0-9+.-]*:/i', $target)
-        ) {
-            $target = trim($fallback);
-        }
-
-        // Fallbacks are normalized and validated by the same rules.
-        if (
-            $target === '' ||
-            preg_match('#^https?://#i', $target) ||
-            str_starts_with($target, '//') ||
-            preg_match('/^[a-z][a-z0-9+.-]*:/i', $target)
-        ) {
-            $target = 'index.php';
-        }
-
-        // Always anchor local redirects at the site root. Returning "profile/"
-        // from /profile/ would resolve to /profile/profile/ in the browser.
-        return '/' . ltrim($target, '/');
-    }
-}
-
 if (!function_exists('redirect_back')) {
     function redirect_back(string $fallback = 'index.php'): never
     {
@@ -247,12 +216,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['auth_action'])) {
                 exit;
             }
 
-            $redirect = safe_local_redirect(
-                $_SESSION['login_return_url'] ?? '',
-                'index.php'
-            );
-
-            unset($_SESSION['login_return_url']);
+            $redirect = fragcity_take_login_destination();
 
             header('Location: ' . $redirect, true, 303);
             exit;
@@ -420,11 +384,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['auth_action'])) {
                 // Finish the pending Billing SSO flow after account completion.
                 // The return target was created by Paymenter and stored in the
                 // server-side FragCity session; never accept a browser URL here.
-                $ssoReturnUrl = safe_local_redirect(
-                    $_SESSION['login_return_url'] ?? '',
-                    'index.php'
-                );
-                unset($_SESSION['login_return_url']);
+                $ssoReturnUrl = fragcity_take_login_destination();
 
                 header('Location: ' . $ssoReturnUrl, true, 303);
                 exit;
@@ -541,14 +501,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['auth_action'])) {
 
             // A new Steam registration may have started from Paymenter.
             // Resume only the local one-time SSO endpoint stored in the session.
-            $ssoReturnUrl = safe_local_redirect(
-                $_SESSION['login_return_url'] ?? '',
-                'index.php'
-            );
+            $ssoReturnUrl = fragcity_take_login_destination();
 
             unset($_SESSION['remember_login_requested']);
             unset($_SESSION['steam_temp']);
-            unset($_SESSION['login_return_url']);
 
             header('Location: ' . $ssoReturnUrl, true, 303);
             exit;
@@ -1276,6 +1232,8 @@ if (!$fcCanIndexPage) {
         <div
             class="content-fader<?= $page === 'home' ? ' content-fader--home' : '' ?>"
             id="contentFader"
+            data-page="<?= htmlspecialchars($page, ENT_QUOTES, 'UTF-8') ?>"
+            data-login-modal="<?= $openLoginModal ? '1' : '0' ?>"
         >
 
             <?php

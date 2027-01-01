@@ -212,6 +212,7 @@
 
                 const html =
                     await response.text();
+                if (!root.isConnected || document.body.classList.contains('fc-page-transition-active')) return;
 
 
                 const parser =
@@ -305,6 +306,7 @@
                 error
             ) {
 
+                if (!root.isConnected || document.body.classList.contains('fc-page-transition-active')) return;
                 console.error(
                     'Banlist tab error:',
                     error
@@ -459,59 +461,7 @@
         });
 
 
-        /*
-         * =====================================================
-         * Browser Back / Forward
-         * =====================================================
-         */
-
-        window.addEventListener(
-            'popstate',
-            function () {
-
-                /*
-                 * اگر دیگر روی Banlist نیستیم،
-                 * این listener کاری انجام ندهد.
-                 */
-
-                const currentRoot =
-                    document.querySelector(
-                        '.banlist-page'
-                    );
-
-
-                if (
-                    currentRoot !== root
-                ) {
-
-                    return;
-
-                }
-
-
-                const currentUrl =
-                    window.location.href;
-
-
-                const currentType =
-                    getTypeFromUrl(
-                        currentUrl
-                    );
-
-
-                setActiveTab(
-                    currentType
-                );
-
-
-                loadBanlistTab(
-                    currentUrl,
-                    false
-                );
-
-            }
-        );
-
+        // header.js restores the whole route on Back/Forward, including filters.
     }
 
 

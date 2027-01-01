@@ -562,16 +562,6 @@
             });
         }
 
-        window.addEventListener('popstate', function () {
-            const url = new URL(window.location.href);
-            const ticketId = Number(url.searchParams.get('ticket_id') || 0);
-            if (ticketId > 0) {
-                openTicket(ticketId, false);
-            } else {
-                showTicketList(false);
-            }
-        });
-
         loadTickets();
         loadCaptcha();
         const initialTicketId = Number(app.dataset.initialTicketId || 0);
@@ -580,6 +570,7 @@
         }
     }
 
+    window.addEventListener('content-loaded', initSupport);
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initSupport, { once: true });
     } else {

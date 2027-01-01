@@ -19,6 +19,7 @@
     let lastTrigger = null;
     let closeTimer = 0;
     let walletState = 'loading';
+    let balanceSequence = 0;
     let lastBalanceCheck = 0;
 
     function setHint(message, isError) {
@@ -63,6 +64,7 @@
             return walletState === 'enabled';
         }
 
+        const sequence = ++balanceSequence;
         walletState = 'loading';
         setChargeEnabled(false);
         setBalanceLabel('در حال دریافت موجودی...');
@@ -94,6 +96,7 @@
             });
 
             const payload = await response.json();
+            if (sequence !== balanceSequence) return false;
             const data = payload && payload.data && typeof payload.data === 'object'
                 ? payload.data
                 : null;
@@ -160,6 +163,7 @@
             lastBalanceCheck = Date.now();
             return true;
         } catch (error) {
+            if (sequence !== balanceSequence) return false;
             walletState = 'unavailable';
             setBalanceLabel('موجودی در دسترس نیست');
             setHint('ارتباط با Paymenter برقرار نشد. تا زمان بازیابی ارتباط، شارژ غیرفعال است.', true);
@@ -275,6 +279,10 @@
         });
     }
 
+    window.addEventListener('fragcity:wallet-changed', () => refreshWalletBalance(true));
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) refreshWalletBalance(true);
+    });
     window.openFragCityWalletChargeModal = openModal;
     window.closeFragCityWalletChargeModal = closeModal;
 

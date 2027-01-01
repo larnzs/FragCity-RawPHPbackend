@@ -414,6 +414,7 @@
                 }
 
                 const html = await response.text();
+                if (!root.isConnected || document.body.classList.contains('fc-page-transition-active')) return;
                 const parser = new DOMParser();
                 const doc = parser.parseFromString(html, 'text/html');
                 const incomingContent = doc.querySelector('[data-leaderboard-dynamic]');
@@ -456,6 +457,7 @@
                     window.FragCityMotion.refresh(dynamicContent);
                 }
             } catch (error) {
+                if (!root.isConnected || document.body.classList.contains('fc-page-transition-active')) return;
                 console.error('Leaderboard navigation error:', error);
                 window.location.href = currentUrl.toString();
                 return;
@@ -696,82 +698,7 @@
         }
 
 
-        /* =====================================================
-           Browser Back / Forward
-        ====================================================== */
-
-        window.addEventListener(
-            'popstate',
-            function () {
-
-                const activeRoot =
-                    document.querySelector(
-                        '.leaderboard-page'
-                    );
-
-                if (
-                    activeRoot !== root
-                ) {
-
-                    return;
-
-                }
-
-                const currentUrl =
-                    new URL(
-                        window.location.href
-                    );
-
-                const sort =
-                    currentUrl.searchParams.get(
-                        'sort'
-                    ) ||
-                    'points';
-
-                const order =
-                    currentUrl.searchParams.get(
-                        'order'
-                    ) ||
-                    'DESC';
-
-
-                if (
-                    sortSelect
-                ) {
-
-                    sortSelect.value =
-                        sort;
-
-                }
-
-
-                updateOrderButton(
-                    order
-                );
-
-
-                const pageNum = Number.parseInt(
-                    currentUrl.searchParams.get('page_num') || '1',
-                    10
-                );
-                const perPage = Number.parseInt(
-                    currentUrl.searchParams.get('per_page') || '15',
-                    10
-                );
-
-                fetchSortedLeaderboard(
-                    sort,
-                    order,
-                    pageNum,
-                    perPage,
-                    currentUrl,
-                    false
-                );
-
-            }
-        );
-
-
+        // header.js restores the whole route on Back/Forward, including filters.
         /* =====================================================
            Initial
         ====================================================== */

@@ -3,6 +3,7 @@
 // steam/steam_login.php
 
 require_once __DIR__ . '/../settings/session.php';
+require_once __DIR__ . '/../includes/routes.php';
 fragcity_start_session();
 
 // Load runtime settings and constants before using the settings helpers/constants.
@@ -336,7 +337,7 @@ try {
                     exit;
                 }
 
-                header('Location: ' . $dashboardPage, true, 303);
+                header('Location: ' . fragcity_take_login_destination($dashboardPage), true, 303);
                 exit;
 
             } else {

@@ -235,7 +235,7 @@ if ($isLoggedIn && preg_match('/^[0-9]{17}$/D', (string) ($_SESSION['steamid'] ?
         >
             <?php if (!$isLoggedIn): ?>
                 <div class="auth-message error support-login-message">
-                    <i class="fas fa-lock"></i> برای مشاهده و ارسال تیکت باید <a href="/login/" class="support-login-link">وارد شوید</a>.
+                    <i class="fas fa-lock"></i> برای مشاهده و ارسال تیکت باید <a href="/login/" class="support-login-link" data-auth-modal-open aria-haspopup="dialog" aria-controls="fcLoginModal" aria-expanded="false">وارد شوید</a>.
                 </div>
             <?php else: ?>
                 <div class="toast-message" id="supportToast" role="status" aria-live="polite" hidden></div>

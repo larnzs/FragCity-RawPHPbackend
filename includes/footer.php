@@ -61,7 +61,7 @@ require_once __DIR__ . '/routes.php';
             <nav class="footer-col" aria-label="ارتباطات">
                 <p class="footer-heading">ارتباطات</p>
                 <ul class="footer-links">
-                    <li><a href="<?= htmlspecialchars(fragcity_page_url('support'), ENT_QUOTES, 'UTF-8') ?>" data-ajax-nav data-slug="support">ثبت تیکت پشتیبانی</a></li>
+                    <li><a href="<?= htmlspecialchars(fragcity_page_url('support'), ENT_QUOTES, 'UTF-8') ?>?tab=tickets" data-ajax-nav data-slug="support">ثبت تیکت پشتیبانی</a></li>
                     <li><a href="https://t.me/fragcitysup" target="_blank" rel="noopener noreferrer">پشتیبانی تلگرام</a></li>
                     <li><a href="https://t.me/fragcitychannel" target="_blank" rel="noopener noreferrer">کانال تلگرام</a></li>
                     <li><a href="https://discord.gg/s6rFThCDdY" target="_blank" rel="noopener noreferrer">سرور Discord</a></li>

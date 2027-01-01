@@ -1082,6 +1082,7 @@
         }
 
         function showWalletSuccess(data) {
+            window.dispatchEvent(new Event('fragcity:wallet-changed'));
             const tierNames = { 1: 'Bronze', 2: 'Silver', 3: 'Gold' };
             const amountText = Number.isFinite(Number(data.amount_toman))
                 ? formatPrice(Number(data.amount_toman))

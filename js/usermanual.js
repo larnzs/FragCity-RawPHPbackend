@@ -3,7 +3,8 @@
 
     function initManual() {
         const page = document.querySelector('.manual-page');
-        if (!page) return;
+        if (!page || page.dataset.manualBound === '1') return;
+        page.dataset.manualBound = '1';
 
         const cards = page.querySelectorAll('.manual-card, .warning-card');
 
@@ -32,6 +33,7 @@
         });
     }
 
+    window.addEventListener('content-loaded', initManual);
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initManual, { once: true });
     } else {

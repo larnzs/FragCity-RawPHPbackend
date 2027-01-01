@@ -61,7 +61,7 @@
         let currentQuoteKey = '';
         let quoteSequence = 0;
         let quoteTimer = null;
-        let quoteBusy = false;
+        let walletSequence = 0;
         let checkoutBusy = false;
         let checkoutCompleted = false;
         let checkoutLocked = false;
@@ -575,7 +575,15 @@
             getCheckoutReference(key);
 
             if (!authenticated) {
-                setQuoteStatus('برای دریافت قیمت شخصی‌سازی‌شده و ثبت سفارش، ابتدا با Steam وارد FragCity شوید.', 'warning');
+                setQuoteStatus('برای دریافت قیمت و ثبت سفارش، ابتدا وارد حساب خود شوید. ', 'warning');
+                const loginLink = document.createElement('a');
+                loginLink.href = '/login/';
+                loginLink.dataset.authModalOpen = '';
+                loginLink.setAttribute('aria-haspopup', 'dialog');
+                loginLink.setAttribute('aria-controls', 'fcLoginModal');
+                loginLink.setAttribute('aria-expanded', 'false');
+                loginLink.textContent = 'ورود به حساب';
+                quoteStatus.appendChild(loginLink);
                 return;
             }
             if (!csrfToken) {
@@ -593,7 +601,6 @@
                 if (sequence !== quoteSequence) return;
                 if (activeQuoteController) activeQuoteController.abort();
                 activeQuoteController = new AbortController();
-                quoteBusy = true;
                 try {
                     const response = await fetch(apiUrl, {
                         method: 'POST',
@@ -628,8 +635,6 @@
                     if (sequence !== quoteSequence) return;
                     setQuoteStatus(humanizeError(error && error.message ? error.message : 'quote_unavailable'), 'error');
                     submitButton.disabled = true;
-                } finally {
-                    if (sequence === quoteSequence) quoteBusy = false;
                 }
             }, 700);
         }
@@ -672,6 +677,7 @@
             if (!authenticated || !csrfToken) return;
             const walletInput = paymentInputs.find(function (input) { return input.value === 'wallet'; });
             if (!walletInput) return;
+            const sequence = ++walletSequence;
 
             try {
                 const response = await fetch(apiUrl, {
@@ -685,46 +691,40 @@
                     body: JSON.stringify({ action: 'wallet_balance' })
                 });
                 const body = await response.json();
+                if (sequence !== walletSequence) return;
                 if (!response.ok || body.success !== true || !body.data) {
                     walletInput.disabled = true;
                     walletEnabled = false;
-                    if (body.error === 'paymenter_account_not_linked') {
-                        if (walletBalanceOutput) walletBalanceOutput.textContent = 'حساب Paymenter همگام نشده است';
-                    }
-                    if (selectedPaymentMethod() === 'wallet') {
-                        const online = paymentInputs.find(function (input) { return input.value === 'zarinpal'; });
-                        if (online) online.checked = true;
-                    }
+                    if (walletBalanceOutput) walletBalanceOutput.textContent = body.error === 'paymenter_account_not_linked'
+                        ? 'حساب Paymenter همگام نشده است'
+                        : 'موجودی کیف پول دریافت نشد';
                     return;
                 }
 
                 walletEnabled = body.data.wallet_enabled === true;
                 const balanceRial = Number(body.data.balance);
                 walletBalanceToman = Number.isFinite(balanceRial) ? balanceRial / 10 : null;
-                walletInput.disabled = !walletEnabled;
+                walletInput.disabled = !walletEnabled || checkoutBusy || checkoutCompleted || checkoutLocked;
                 if (walletBalanceOutput) {
                     walletBalanceOutput.textContent = walletEnabled
                         ? 'موجودی: ' + formatToman(walletBalanceToman)
                         : 'کیف پول در Paymenter غیرفعال است';
                 }
-                if (!walletEnabled && walletInput.checked) {
-                    const online = paymentInputs.find(function (input) { return input.value === 'zarinpal'; });
-                    if (online) online.checked = true;
-                }
-                if (currentQuote) submitButton.disabled = !walletMethodAllowed() || checkoutCompleted || checkoutLocked;
             } catch (error) {
+                if (sequence !== walletSequence) return;
                 walletInput.disabled = true;
                 walletEnabled = false;
                 if (walletBalanceOutput) walletBalanceOutput.textContent = 'موجودی کیف پول دریافت نشد';
-                if (walletInput.checked) {
-                    const online = paymentInputs.find(function (input) { return input.value === 'zarinpal'; });
-                    if (online) online.checked = true;
+            } finally {
+                if (sequence === walletSequence && currentQuote) {
+                    // A failed wallet refresh must never change the user's payment method.
+                    submitButton.disabled = checkoutBusy || checkoutCompleted || checkoutLocked || !walletMethodAllowed();
                 }
             }
         }
 
         async function submitCheckout() {
-            if (checkoutBusy) return;
+            if (checkoutBusy || checkoutCompleted || checkoutLocked) return;
             if (!authenticated) {
                 setQuoteStatus('برای خرید ابتدا وارد حساب FragCity شوید.', 'warning');
                 return;
@@ -747,6 +747,10 @@
             const quote = currentQuote;
 
             checkoutBusy = true;
+            // Keep the submitted quote, selected payment method and order reference together.
+            const enabledControls = [...liveControls, ...playerPresetButtons, ...paymentInputs]
+                .filter(control => !control.disabled);
+            enabledControls.forEach(control => { control.disabled = true; });
             submitButton.disabled = true;
             submitButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> در حال ثبت سفارش…';
             setQuoteStatus('در حال اعتبارسنجی مجدد قیمت و ثبت سفارش در Paymenter…', 'loading');
@@ -796,6 +800,7 @@
                     const paymentUrl = new URL(body.payment_url, window.location.origin);
                     if (paymentUrl.protocol !== 'https:') throw new Error('invalid_payment_url');
                     setQuoteStatus('در حال انتقال امن به درگاه زرین‌پال…', 'success');
+                    checkoutLocked = true;
                     window.location.assign(paymentUrl.href);
                     return;
                 }
@@ -810,9 +815,14 @@
                     submitButton.disabled = true;
                     submitButton.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> سفارش ثبت شد';
                     clearCheckoutReference();
+                    if (method === 'wallet') {
+                        window.dispatchEvent(new Event('fragcity:wallet-changed'));
+                        loadWalletBalance();
+                    }
                     return;
                 }
 
+                checkoutLocked = true;
                 setQuoteStatus('پاسخ ثبت سفارش نامشخص است؛ از پرداخت مجدد خودداری کنید و وضعیت سفارش را از پشتیبانی پیگیری کنید.', 'warning');
                 submitButton.disabled = true;
             } catch (error) {
@@ -822,6 +832,11 @@
                 submitButton.disabled = checkoutLocked || !(currentQuote && walletMethodAllowed());
             } finally {
                 checkoutBusy = false;
+                if (!checkoutCompleted && !checkoutLocked) {
+                    enabledControls.forEach(control => {
+                        control.disabled = control.name === 'payment_method' && control.value === 'wallet' && !walletEnabled;
+                    });
+                }
                 if (checkoutCompleted) {
                     submitButton.disabled = true;
                     submitButton.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> سفارش ثبت شد';
@@ -830,6 +845,7 @@
                     submitButton.innerHTML = '<i class="fa-solid fa-lock" aria-hidden="true"></i> ثبت سفارش · ' + formatToman(currentQuote.amount_toman);
                 } else if (checkoutLocked) {
                     submitButton.disabled = true;
+                    submitButton.textContent = 'ثبت مجدد سفارش غیرفعال است';
                 }
             }
         }
@@ -908,7 +924,7 @@
 
         paymentInputs.forEach(function (input) {
             input.addEventListener('change', function () {
-                if (!currentQuote) return;
+                if (!currentQuote || checkoutBusy || checkoutCompleted || checkoutLocked) return;
                 submitButton.disabled = !walletMethodAllowed();
                 if (input.value === 'wallet') loadWalletBalance();
             });

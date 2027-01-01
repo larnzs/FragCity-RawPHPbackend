@@ -1,8 +1,14 @@
 (function () {
     'use strict';
-    document.addEventListener('DOMContentLoaded', function () {
+    function markReady() {
         const page = document.querySelector('.privacy-page');
         if (!page) return;
         page.classList.add('page-ready');
-    }, { once: true });
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', markReady, { once: true });
+    } else {
+        markReady();
+    }
+    window.addEventListener('content-loaded', markReady);
 })();

@@ -267,7 +267,7 @@ $serverStoreDurations = [
                                         type="text"
                                         value="de_dust2"
                                         placeholder="de_dust2"
-                                        pattern="[A-Za-z0-9_-]+"
+                                        pattern="[A-Za-z0-9_\-]+"
                                         maxlength="64"
                                         required
                                         aria-describedby="serverStoreMapHelp"

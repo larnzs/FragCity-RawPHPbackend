@@ -238,6 +238,16 @@ preg_match_all("~'/(js/[^']+\\.js|css/[^']+\\.css)\\?v=~", $websiteIndex, $bundl
 $missingBundles = array_filter($bundles[1], static fn(string $path): bool => !is_file($root . '/' . $path));
 $check('Versioned site scripts and styles exist: ' . implode(', ', $missingBundles), $bundles[1] !== [] && !$missingBundles);
 
+// Simulate a login after a deep link, then a fresh login without a return target.
+$_SESSION['login_return_url'] = '/my-servers/?service_id=45&tab=network';
+$check(
+    'Password, account completion and Steam consume the same login destination once',
+    fragcity_take_login_destination() === '/my-servers/?service_id=45&tab=network'
+        && fragcity_take_login_destination('/dashboard/') === '/dashboard/'
+        && substr_count($websiteIndex, 'fragcity_take_login_destination()') === 3
+        && str_contains($steamLoginPage, 'fragcity_take_login_destination($dashboardPage)')
+);
+
 $serverGuideCategoryIds = [];
 foreach (($serverGuideCatalog['categories'] ?? []) as $category) {
     if (!is_array($category) || !is_string($category['id'] ?? null) || $category['id'] === ''
@@ -966,8 +976,9 @@ $check(
     'Profile clean route, root-anchored redirects, and profile actions stay reachable',
     str_contains($routesMarkup, "'profile' => 'profile'")
         && str_contains($htaccessMarkup, 'RewriteRule ^profile/?$ index.php?page=profile')
-        && str_contains($websiteIndex, "\$target = trim(\$fallback);")
-        && str_contains($websiteIndex, "return '/' . ltrim(\$target, '/');")
+        && safe_local_redirect('profile/') === '/profile/'
+        && safe_local_redirect(null, 'profile/') === '/profile/'
+        && safe_local_redirect('/orders/?tab=servers') === '/orders/?tab=servers'
         && str_contains($websiteIndex, "'profile' => 'profile'")
         && str_contains($headerJavascript, "'profile': 'profile'")
         && str_contains($profilePage, 'action="/profile/"')

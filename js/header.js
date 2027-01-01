@@ -109,6 +109,7 @@
     }
     let authLoginReturnFocus = null;
     let authLoginOpenPromise = null;
+    let loginRequest = null;
 
     function getDropdownTrigger(dropdown) {
         return dropdown.querySelector(':scope > button, :scope > a');
@@ -210,11 +211,21 @@
         }
     });
 
+    function canonicalSlug(slug) {
+        const aliases = {
+            buyserver: 'buyserveropen',
+            servers: 'servers_vps',
+            skins_vps: 'skins',
+            leaderboard_vps: 'leaderboard'
+        };
+        return aliases[slug] || slug;
+    }
+
     function setActiveLink(slug) {
         document
             .querySelectorAll('[data-ajax-nav][data-slug]')
             .forEach(function (link) {
-                link.classList.toggle('active', link.dataset.slug === slug);
+                link.classList.toggle('active', canonicalSlug(link.dataset.slug) === canonicalSlug(slug));
             });
 
         dropdowns.forEach(function (dropdown) {
@@ -271,17 +282,8 @@
     }
 
     function pageAssetList(slug, type) {
-        // Resolve older public route names to the canonical route bundle.
-        const aliases = {
-            buyserver: 'buyserveropen',
-            servers: 'servers_vps',
-            skins_vps: 'skins',
-            leaderboard_vps: 'leaderboard'
-        };
-        const assetKey = aliases[slug] || slug;
-        const assets = pageAssets[assetKey];
-        if (!assets || !Array.isArray(assets[type])) return [];
-        return assets[type];
+        const assets = pageAssets[canonicalSlug(slug)];
+        return assets && Array.isArray(assets[type]) ? assets[type] : [];
     }
 
     function syncPageStyles(slug) {
@@ -322,19 +324,23 @@
         });
 
         if (existing) {
-            return Promise.resolve();
+            return existing.loadPromise || Promise.resolve();
         }
 
-        return new Promise(function (resolve, reject) {
-            const script = document.createElement('script');
+        const script = document.createElement('script');
+        script.loadPromise = new Promise(function (resolve, reject) {
             script.src = src;
             script.async = false;
             script.setAttribute('data-page-script', '');
             script.setAttribute('data-page-script-src', src);
             script.onload = resolve;
-            script.onerror = reject;
+            script.onerror = function () {
+                script.remove();
+                reject(new Error('Could not load ' + src));
+            };
             document.body.appendChild(script);
         });
+        return script.loadPromise;
     }
 
     async function loadPageScripts(slug) {
@@ -398,7 +404,7 @@
         authPage.classList.add('auth-page--modal');
         const form = authPage.querySelector('#loginForm');
         if (form) {
-            form.setAttribute('action', '?page=login&auth_modal=1');
+            form.setAttribute('action', '/?page=login&auth_modal=1');
         }
 
         authLoginModalContent.replaceChildren(authPage);
@@ -422,19 +428,20 @@
         authLoginModalContent.replaceChildren(message);
     }
 
-    async function fetchAuthLoginFragment() {
-        const requestUrl = new URL('?page=login&auth_modal=1', window.location.href);
+    async function fetchAuthLoginFragment(signal) {
+        const requestUrl = new URL('/?page=login&auth_modal=1', window.location.href);
         const currentUrl = new URL(window.location.href);
 
         // A protected-page redirect already stored its intended destination in
         // the session. Otherwise, return the user to the page they opened login from.
-        if (currentUrl.searchParams.get('page') !== 'login') {
+        if (slugFromUrl(currentUrl.href) !== 'login') {
             let returnTo = currentUrl.pathname + currentUrl.search;
             if (returnTo === '/' || returnTo === '') returnTo = '/index.php';
             requestUrl.searchParams.set('return_to', returnTo);
         }
 
         const response = await fetch(requestUrl.href, {
+            signal,
             credentials: 'same-origin',
             cache: 'no-store',
             headers: {
@@ -447,7 +454,8 @@
             throw new Error('Login form request failed: HTTP ' + response.status);
         }
 
-        renderAuthLoginFragment(await response.text());
+        const html = await response.text();
+        if (!signal.aborted) renderAuthLoginFragment(html);
     }
 
     function updateAuthLoginTriggerState(open) {
@@ -456,9 +464,12 @@
         });
     }
 
-    function closeAuthLoginModal(restoreFocus) {
+    function closeAuthLoginModal(restoreFocus, cleanAddress = true) {
         if (!authLoginModal || authLoginModal.hidden) return;
 
+        if (loginRequest) loginRequest.abort();
+        loginRequest = null;
+        authLoginModalContent.replaceChildren();
         authLoginModal.hidden = true;
         authLoginModal.setAttribute('aria-hidden', 'true');
         body.classList.remove('fc-auth-modal-open');
@@ -466,15 +477,12 @@
         releaseAuthLoginStyles();
 
         const currentUrl = new URL(window.location.href);
-        if (currentUrl.searchParams.get('page') === 'login') {
-            currentUrl.searchParams.delete('page');
-            currentUrl.searchParams.delete('auth_modal');
-            currentUrl.searchParams.delete('return_to');
-            const cleanUrl = currentUrl.pathname
-                + (currentUrl.searchParams.toString() ? '?' + currentUrl.searchParams.toString() : '')
-                + currentUrl.hash;
-            window.history.replaceState({}, '', cleanUrl);
+        if (cleanAddress && slugFromUrl(currentUrl.href) === 'login') {
+            history.replaceState({}, '', '/');
             window.FragCityCurrentPage = 'home';
+            window.FragCityOpenLoginModal = false;
+            const fader = document.getElementById('contentFader');
+            if (fader) fader.dataset.loginModal = '0';
             setActiveLink('home');
         }
 
@@ -504,20 +512,25 @@
         const dialog = authLoginModal.querySelector('.fc-auth-modal__dialog');
         if (dialog) dialog.focus();
 
+        const controller = new AbortController();
+        loginRequest = controller;
         authLoginOpenPromise = (async function () {
             try {
                 await ensureAuthLoginAssets();
-                await fetchAuthLoginFragment();
+                if (controller.signal.aborted) return;
+                await fetchAuthLoginFragment(controller.signal);
+                if (controller.signal.aborted) return;
 
                 const firstInput = authLoginModalContent.querySelector(
                     '#loginId, input:not([type="hidden"]), button, a[href]'
                 );
                 if (firstInput) firstInput.focus();
             } catch (error) {
+                if (controller.signal.aborted) return;
                 console.error('[FragCity] Login modal failed to load:', error);
                 showAuthLoginLoadError();
             } finally {
-                authLoginOpenPromise = null;
+                if (loginRequest === controller) authLoginOpenPromise = null;
             }
         })();
 
@@ -555,7 +568,7 @@
 
             try {
                 const actionUrl = new URL(
-                    form.getAttribute('action') || '?page=login&auth_modal=1',
+                    form.getAttribute('action') || '/?page=login&auth_modal=1',
                     window.location.href
                 );
                 actionUrl.searchParams.set('page', 'login');
@@ -584,11 +597,13 @@
                     throw new Error('Login submit failed: HTTP ' + response.status);
                 }
 
-                renderAuthLoginFragment(await response.text());
+                const html = await response.text();
+                if (!form.isConnected) return;
+                renderAuthLoginFragment(html);
                 const refreshedInput = authLoginModalContent.querySelector('#loginId');
                 if (refreshedInput) refreshedInput.focus();
             } catch (error) {
-                showAuthLoginLoadError();
+                if (form.isConnected) showAuthLoginLoadError();
             }
         });
 
@@ -675,6 +690,16 @@
         runInlineScripts(scripts);
     }
 
+    function syncPageMetadata(next) {
+        document.title = next.title;
+        const selector = [
+            'meta[name="description"]', 'meta[name="robots"]', 'meta[property^="og:"]',
+            'link[rel="canonical"]', 'link[rel="alternate"][hreflang]'
+        ].join(',');
+        document.head.querySelectorAll(selector).forEach(node => node.remove());
+        next.head.querySelectorAll(selector).forEach(node => document.head.appendChild(node.cloneNode(true)));
+    }
+
     async function loadPage(url, targetSlug, pushState) {
         const fader = document.getElementById('contentFader');
 
@@ -683,6 +708,7 @@
             return;
         }
 
+        closeAuthLoginModal(false, false);
         const navigationId = ++activeNavigationId;
         if (activeNavigationController) {
             activeNavigationController.abort();
@@ -729,12 +755,6 @@
              * the authoritative destination for protected-page redirects.
              */
             const finalUrl = response.url || url;
-            const requestedFinalSlug = response.redirected
-                ? slugFromUrl(finalUrl)
-                : slug;
-            const shouldOpenLogin = requestedFinalSlug === 'login';
-            const finalSlug = shouldOpenLogin ? 'home' : requestedFinalSlug;
-
             const html = await response.text();
             if (navigationId !== activeNavigationId) return;
 
@@ -745,7 +765,18 @@
                 throw new Error('contentFader not found');
             }
 
+            // A session change needs a fresh header, account controls and form tokens.
+            if (Boolean(documentCopy.getElementById('fcLoginModal')) !== Boolean(authLoginModal)) {
+                keepTransitionVisible = true;
+                window.location.assign(finalUrl);
+                return;
+            }
+            const shouldOpenLogin = incomingContent.dataset.loginModal === '1';
+            const finalSlug = canonicalSlug(incomingContent.dataset.page || (response.redirected ? slugFromUrl(finalUrl) : slug));
+            syncPageMetadata(documentCopy);
             syncPageStyles(finalSlug);
+            fader.dataset.page = finalSlug;
+            fader.dataset.loginModal = shouldOpenLogin ? '1' : '0';
             replaceContent(fader, incomingContent.innerHTML);
 
             const isHomePage = finalSlug === 'home';
@@ -761,7 +792,10 @@
 
             if (pushState) {
                 history.pushState({}, '', finalUrl);
+            } else if (response.redirected && finalUrl !== window.location.href) {
+                history.replaceState({}, '', finalUrl);
             }
+            window.FragCityOpenLoginModal = shouldOpenLogin;
 
             window.FragCityCurrentPage = finalSlug;
             setActiveLink(finalSlug);
